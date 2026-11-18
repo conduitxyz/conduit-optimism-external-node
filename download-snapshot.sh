@@ -119,7 +119,7 @@ fi
 SNAPSHOT_URL="gs://conduit-networks-snapshots/${NETWORK}/latest.tar"
 SNAPSHOT_METADATA="$(
     gcloud --billing-project="$GCP_PROJECT" storage objects describe "$SNAPSHOT_URL" \
-        --format='value(generation,size,crc32c)'
+        --raw --format='value(generation,size,crc32c)'
 )"
 IFS=$'\t' read -r SNAPSHOT_GENERATION SNAPSHOT_TOTAL_BYTES SNAPSHOT_CRC32C <<< "$SNAPSHOT_METADATA"
 if [[ ! "$SNAPSHOT_GENERATION" =~ ^[0-9]+$ || ! "$SNAPSHOT_TOTAL_BYTES" =~ ^[0-9]+$ || -z "$SNAPSHOT_CRC32C" ]]; then
@@ -140,7 +140,7 @@ echo "Streaming snapshot from ${SNAPSHOT_URL} into ${DATADIR}..."
 echo "Snapshot size: ${SNAPSHOT_TOTAL_SIZE}; expected CRC32C: ${SNAPSHOT_CRC32C}."
 echo "Large database files may take a while to extract without additional output."
 start_progress_monitor
-if gcloud --billing-project="$GCP_PROJECT" storage cp --do-not-decompress "$SNAPSHOT_URL" - | {
+if CLOUDSDK_STORAGE_CHECK_HASHES=always gcloud --billing-project="$GCP_PROJECT" storage cp --do-not-decompress "$SNAPSHOT_URL" - | {
     if tar --no-same-owner --no-same-permissions -xf - -C "$RESTORE_DIR" --strip-components=1; then
         # tar can stop at archive-end markers before the stream reaches EOF.
         # Drain trailing bytes so gcloud can validate the complete object.
