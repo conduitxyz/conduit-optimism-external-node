@@ -98,6 +98,8 @@ L2_REMOTE_RPC=https://rpc-<network-slug>.t.conduit.xyz/<api-key>
 #### Important 
 Snapshot restores stream from a requester-pays Google Cloud Storage bucket into `./data`. Set `GCP_PROJECT` in `.env`, export it, or configure an active `gcloud` project before enabling `SNAPSHOT_ENABLED=true`. The authenticated Google Cloud account also needs the `roles/serviceusage.serviceUsageConsumer` role on the billing project used for requester-pays requests ([GCP docs](https://docs.cloud.google.com/storage/docs/requester-pays#requirements)).
 
+The downloader pins the snapshot generation and uses `gcloud storage cp` to validate the complete stream, including trailing archive bytes. It extracts into a temporary directory beside `./data` and renames it into place only after checksum validation and extraction succeed. No archive file is saved, so restore needs space for one extracted database plus node growth, rather than both an archive and an extracted copy. Failed restores are removed automatically; an existing database is preserved, and other nonempty data directories must be cleared or moved before restoring.
+
 
 
 
