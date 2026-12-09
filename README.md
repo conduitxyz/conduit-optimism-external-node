@@ -26,11 +26,35 @@ This repository contains the relevant Docker builds to run your own node on OP S
 |----------|---------|-------------|
 | CPU | 4 cores | 8+ cores |
 | RAM | 16 GB | 32 GB |
-| Storage | 500 GB SSD | 1 TB+ NVMe SSD |
+| Storage (full mode) | 250 GB SSD | 500 GB+ NVMe SSD |
+| Storage (archive mode) | 500 GB SSD | 1 TB+ NVMe SSD |
+
+Disk use grows with chain history and activity. Size the disk to at least twice the snapshot you restore from; `make setup` prints the snapshot size. Full-node data is typically 2–5x smaller than archive data for the same chain.
 
 ## Node Mode
 
-**The node runs with `op-reth` in execution-layer sync mode.** `op-reth` operates as an archive node in this configuration, so plan for materially higher disk usage than a pruned full node.
+**The node runs `op-reth` with `op-node` in execution-layer sync mode.** Set `NODE_MODE` in `.env` **before** running `make setup`:
+
+| `NODE_MODE` | `op-reth` config | Keeps | Snapshot |
+|-------------|------------------|-------|----------|
+| `archive` (default) | No pruning | All state history, transaction lookups and receipts | `<network-slug>/latest.tar` |
+| `full` | `[prune]` section in `config/reth.toml` | The most recent 100,000 blocks of state history, transaction lookups and receipts | `<network-slug>/full/latest.tar` |
+
+Full mode uses the same prune settings as Conduit's own full nodes: account and storage history, transaction lookups and receipts are kept for the latest 100,000 blocks, and sender recovery data is pruned. Blocks and transactions are kept for the whole chain.
+
+**Choose `full`** if you need to follow the chain tip, serve current-state RPC (`eth_call` on `latest`, balances, sending transactions), and look up recent transactions, receipts and logs.
+
+**Choose `archive`** if you need state at old blocks (`eth_call`, `eth_getBalance` or tracing against a historical block number), or receipts, logs and `eth_getTransactionByHash` older than 100,000 blocks.
+
+`make setup` writes the prune settings into `config/reth.toml` based on `NODE_MODE`. Changing `NODE_MODE` later has no effect until you rerun `make setup`.
+
+### Switching modes
+
+A pruned database cannot be turned back into an archive one, and starting a full node from an archive snapshot is not supported. To switch, run `make clean`, change `NODE_MODE`, and run `make setup` again.
+
+### Full-node snapshots
+
+With `NODE_MODE=full` and `SNAPSHOT_ENABLED=true`, `make setup` restores `gs://conduit-networks-snapshots/<network-slug>/full/latest.tar`. Full-node snapshots are not yet published for every network. If none exists for your network, setup stops with an error. You can then either set `SNAPSHOT_ENABLED=false` and sync the full node from genesis (slower, and it needs L1 and DA to serve the full history), or run in archive mode.
 
 ### Closing a gap
 
@@ -84,6 +108,7 @@ Before starting, configure these in your `.env` file:
 | `OP_NODE_L1_ETH_RPC` | L1 Ethereum RPC URL |
 | `OP_NODE_L1_BEACON` | L1 Beacon chain RPC URL |
 | `L2_REMOTE_RPC` | Remote L2 RPC used by `make status` for sync comparison |
+| `NODE_MODE` | `archive` (default) or `full`; set before `make setup`. See [Node Mode](#node-mode) |
 | `GCP_PROJECT` | Google Cloud billing project used by `gcloud storage` for requester-pays snapshot downloads; defaults to the active `gcloud` project when unset |
 | `RETH_HISTORICAL_RPC` | Optional pre-bedrock historical RPC for migration networks |
 | `RETH_HISTORICAL_RPC_BLOCK` | Historical RPC cutoff block for Ronin (`55577500`) and Saigon (`45528550`); used with `RETH_HISTORICAL_RPC` |
@@ -184,7 +209,7 @@ make clean     # Stop and remove all data (add ALTDA=celestia/eigenda if enabled
 | `docker-compose.eigenda.yaml` | EigenDA configuration |
 | `.env.example` | Environment variable template |
 | `download-config.sh` | Downloads rollup.json/genesis.json and updates `op-reth`/`op-node` env vars |
-| `download-snapshot.sh` | Restores the Conduit `latest.tar` snapshot into `./data` when enabled during setup |
+| `download-snapshot.sh` | Restores the Conduit archive or full-node snapshot (per `NODE_MODE`) into `./data` when enabled during setup |
 | `sync-status.sh` | Monitors node sync progress |
 
 ## Data Storage
