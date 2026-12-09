@@ -126,6 +126,13 @@ if [[ -z "$SLUG" ]]; then
     usage
 fi
 
+NODE_MODE_VALUE="${NODE_MODE:-$(get_env "NODE_MODE")}"
+NODE_MODE_VALUE="${NODE_MODE_VALUE:-archive}"
+if [[ "$NODE_MODE_VALUE" != "archive" && "$NODE_MODE_VALUE" != "full" ]]; then
+    echo "NODE_MODE must be 'archive' or 'full', got '${NODE_MODE_VALUE}'."
+    exit 1
+fi
+
 # Create config directory
 mkdir -p "${CONFIG_DIR}"
 
@@ -219,6 +226,23 @@ ${TRUSTED_NODES}
 ]
 RETH_TOML
 
+# Matches the prune config of Conduit's full-node snapshots, so a restored
+# snapshot is never asked to keep data it has already pruned.
+if [[ "$NODE_MODE_VALUE" == "full" ]]; then
+    cat >> "${CONFIG_DIR}/reth.toml" <<'RETH_TOML'
+
+[prune]
+block_interval = 5
+
+[prune.segments]
+sender_recovery = "full"
+transaction_lookup = { distance = 100000 }
+receipts = { distance = 100000 }
+account_history = { distance = 100000 }
+storage_history = { distance = 100000 }
+RETH_TOML
+fi
+
 echo "Fetching fork timestamps..."
 FORK_TIMESTAMPS=$(curl -sf "${CONDUIT_API_URL}${FORK_TIMESTAMPS_API_PATH}${SLUG}") || {
     echo "Failed to fetch fork timestamps"
@@ -270,6 +294,7 @@ fi
 
 echo "Updating .env..."
 update_env "NETWORK" "${SLUG}"
+update_env "NODE_MODE" "${NODE_MODE_VALUE}"
 SNAPSHOT_ENABLED_VALUE="$(get_env "SNAPSHOT_ENABLED")"
 if [[ -z "$SNAPSHOT_ENABLED_VALUE" ]]; then
     SNAPSHOT_ENABLED_VALUE="false"
@@ -353,6 +378,7 @@ echo ""
 echo "Done! Config files saved to ${CONFIG_DIR}/"
 echo "Updated .env with:"
 echo "  NETWORK=${SLUG}"
+echo "  NODE_MODE=${NODE_MODE_VALUE}"
 echo "  SNAPSHOT_ENABLED=${SNAPSHOT_ENABLED_VALUE}"
 echo "  L2_REMOTE_RPC=https://rpc-${SLUG}.t.conduit.xyz"
 echo "  OP_NODE_P2P_STATIC=${STATIC_PEERS}"

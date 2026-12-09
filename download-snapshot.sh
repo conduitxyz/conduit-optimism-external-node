@@ -98,10 +98,33 @@ if [[ -z "${GCP_PROJECT:-}" ]]; then
     exit 1
 fi
 
-SNAPSHOT_URL="gs://conduit-networks-snapshots/${NETWORK}/latest.tar"
+if [[ -z "${NODE_MODE:-}" && -f .env ]]; then
+    NODE_MODE="$(
+        awk -F= '/^NODE_MODE=/{print substr($0, index($0, "=") + 1); exit}' .env |
+            sed -e 's/^["'\'']//; s/["'\'']$//'
+    )"
+fi
+NODE_MODE="${NODE_MODE:-archive}"
+case "$NODE_MODE" in
+    archive) SNAPSHOT_URL="gs://conduit-networks-snapshots/${NETWORK}/latest.tar" ;;
+    full) SNAPSHOT_URL="gs://conduit-networks-snapshots/${NETWORK}/full/latest.tar" ;;
+    *)
+        echo "Error: NODE_MODE must be 'archive' or 'full', got '${NODE_MODE}'."
+        exit 1
+        ;;
+esac
+
 SNAPSHOT_TOTAL_BYTES="$(
     gcloud --billing-project="$GCP_PROJECT" storage objects describe "$SNAPSHOT_URL" --format="value(size)" 2>/dev/null || true
 )"
+if [[ "$NODE_MODE" == "full" && ! "$SNAPSHOT_TOTAL_BYTES" =~ ^[0-9]+$ ]]; then
+    echo "Error: no full-node snapshot found at ${SNAPSHOT_URL}."
+    echo "Full-node snapshots are not yet published for every network. Either:"
+    echo "  - set SNAPSHOT_ENABLED=false to sync the full node from genesis, or"
+    echo "  - set NODE_MODE=archive and rerun make setup."
+    echo "If the object should exist, check GCP_PROJECT billing access."
+    exit 1
+fi
 if [[ "$SNAPSHOT_TOTAL_BYTES" =~ ^[0-9]+$ ]]; then
     SNAPSHOT_TOTAL_SIZE="$(format_bytes "$SNAPSHOT_TOTAL_BYTES")"
 fi

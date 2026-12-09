@@ -28,6 +28,7 @@ help:
 	@echo "Targets:"
 	@echo "  setup    Download config and optionally restore a snapshot"
 	@echo "           Set SNAPSHOT_ENABLED=true in .env to restore into ./data"
+	@echo "           Set NODE_MODE=full in .env for a full (pruned) node"
 	@echo "  up       Start containers [ALTDA=celestia/eigenda]"
 	@echo "  down     Stop containers [ALTDA=celestia/eigenda]"
 	@echo "  logs     Show container logs"
